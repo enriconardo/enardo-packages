@@ -1,21 +1,16 @@
+import { isBaseErrorLike } from "@enardo/errors";
 import type { Event, EventBus } from "@enardo/events";
 import type { Transaction } from "@enardo/transaction-manager";
+import { type BackoffOptions, backoffDelay, resolveBackoff } from "./backoff";
+import type { ClaimedOutboxMessage } from "./outbox-message";
 import type { OutboxStore } from "./outbox-store";
+
+export type { BackoffOptions } from "./backoff";
 
 /** What the relay logs through: `debug` and `warn` only. */
 export interface OutboxLogger {
   debug(message: string, metadata?: Record<string, unknown>): void;
   warn(message: string, metadata?: Record<string, unknown>): void;
-}
-
-/** The delay before a failed delivery is retried. Durations are milliseconds. */
-export interface BackoffOptions {
-  /** Delay after the first failed delivery. Default 1000. */
-  readonly baseDelay?: number;
-  /** Growth of the delay at each failed delivery. Default 2. */
-  readonly factor?: number;
-  /** The longest delay. Default 300_000 (5 minutes). */
-  readonly maxDelay?: number;
 }
 
 /** The relay's collaborators and timings. Durations are milliseconds. */
@@ -50,17 +45,38 @@ export class OutboxRelay<E extends Event = Event> {
   readonly #sweepInterval: number;
   readonly #logger: OutboxLogger;
   readonly #now: () => Date;
+  readonly #backoff: BackoffOptions | undefined;
+  readonly #random: () => number;
   #running = false;
   #stopping = false;
   #timer: ReturnType<typeof setInterval> | undefined;
   #round: Promise<void> | undefined;
   #queued = false;
 
+  /**
+   * @throws RangeError when a duration is not finite and greater than 0,
+   * `sweepInterval` exceeds 2_147_483_647 (a timer would fire at once), or
+   * `backoff` is out of range.
+   */
   constructor(options: OutboxRelayOptions<E>) {
+    const leaseDuration = options.leaseDuration ?? 30_000;
+    const sweepInterval = options.sweepInterval ?? 5_000;
+    if (!Number.isFinite(leaseDuration) || leaseDuration <= 0) {
+      throw new RangeError("leaseDuration must be finite and greater than 0");
+    }
+    if (!Number.isFinite(sweepInterval) || sweepInterval <= 0) {
+      throw new RangeError("sweepInterval must be finite and greater than 0");
+    }
+    if (sweepInterval > 2_147_483_647) {
+      throw new RangeError("sweepInterval must be at most 2_147_483_647");
+    }
+    resolveBackoff(options.backoff);
     this.#store = options.store;
     this.#bus = options.bus;
-    this.#leaseDuration = options.leaseDuration ?? 30_000;
-    this.#sweepInterval = options.sweepInterval ?? 5_000;
+    this.#leaseDuration = leaseDuration;
+    this.#sweepInterval = sweepInterval;
+    this.#backoff = options.backoff;
+    this.#random = options.random ?? Math.random;
     this.#logger = options.logger ?? {
       debug: () => undefined,
       warn: () => undefined,
@@ -129,7 +145,7 @@ export class OutboxRelay<E extends Event = Event> {
       try {
         await this.#deliverDue();
       } catch (error) {
-        this.#logger.warn("outbox round failed", { error });
+        this.#warn("outbox round failed", { error });
       }
       // The last look at `#queued` and the end of the round are one
       // synchronous step: a request cannot fall between them.
@@ -155,8 +171,62 @@ export class OutboxRelay<E extends Event = Event> {
         payload: message.payload,
         occurredAt: message.occurredAt,
       } as E;
-      await this.#bus.publish(event);
-      await this.#store.markDispatched(message, this.#now());
+      try {
+        await this.#bus.publish(event);
+      } catch (error) {
+        await this.#retryLater(message, error);
+        continue;
+      }
+      const marked = await this.#store.markDispatched(message, this.#now());
+      if (!marked) {
+        this.#debug("outbox lease lost before markDispatched", {
+          eventId: message.eventId,
+        });
+      }
+    }
+  }
+
+  async #retryLater(
+    message: ClaimedOutboxMessage<E>,
+    error: unknown,
+  ): Promise<void> {
+    const nextAttemptAt = new Date(
+      this.#now().getTime() +
+        backoffDelay(message.attempts, this.#backoff, this.#random),
+    );
+    const metadata: Record<string, unknown> = {
+      eventId: message.eventId,
+      eventName: message.eventName,
+      attempts: message.attempts,
+      nextAttemptAt,
+      error,
+    };
+    if (isBaseErrorLike(error) && error.code === "EVENT_HANDLERS_FAILED") {
+      metadata.failures = error.details?.failures;
+    }
+    this.#warn("outbox delivery failed", metadata);
+    const rescheduled = await this.#store.reschedule(message, nextAttemptAt);
+    if (!rescheduled) {
+      this.#debug("outbox lease lost before reschedule", {
+        eventId: message.eventId,
+      });
+    }
+  }
+
+  // A logger that throws must not end a round without clearing `#round`.
+  #warn(message: string, metadata: Record<string, unknown>): void {
+    try {
+      this.#logger.warn(message, metadata);
+    } catch {
+      // Nothing more to report to.
+    }
+  }
+
+  #debug(message: string, metadata: Record<string, unknown>): void {
+    try {
+      this.#logger.debug(message, metadata);
+    } catch {
+      // Nothing more to report to.
     }
   }
 }

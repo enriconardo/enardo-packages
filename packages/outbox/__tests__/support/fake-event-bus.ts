@@ -10,7 +10,7 @@ export interface PublishCall<E extends Event> {
 
 /**
  * A bus that records what it is asked to publish and resolves, or stays
- * pending while the test holds the publish. The relay only publishes, one
+ * pending while the test holds the publish, or rejects as the test says. The relay only publishes, one
  * event at a time: `subscribe` and `publishAll` throw.
  */
 export class FakeEventBus<E extends Event = Event> implements EventBus<E> {
@@ -19,6 +19,7 @@ export class FakeEventBus<E extends Event = Event> implements EventBus<E> {
   maxConcurrentPublishes = 0;
 
   readonly #holds: Deferred<void>[] = [];
+  readonly #failures: unknown[] = [];
   #pending = 0;
 
   subscribe(): void {
@@ -40,6 +41,9 @@ export class FakeEventBus<E extends Event = Event> implements EventBus<E> {
       if (hold !== undefined) {
         await hold.promise;
       }
+      if (this.#failures.length > 0) {
+        throw this.#failures.shift();
+      }
     } finally {
       this.#pending -= 1;
     }
@@ -56,6 +60,15 @@ export class FakeEventBus<E extends Event = Event> implements EventBus<E> {
     const hold = deferred<void>();
     this.#holds.push(hold);
     return hold;
+  }
+
+  /**
+   * Makes the next `publish` reject with `error`, as a bus whose handlers
+   * failed does; after its hold, when one is set. Each call queues one
+   * failure.
+   */
+  failNextPublish(error: unknown): void {
+    this.#failures.push(error);
   }
 
   /** The events published, in order. */

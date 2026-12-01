@@ -19,3 +19,4 @@ export type {
   OutboxLogger,
   OutboxRelayOptions,
 } from "./outbox-relay";
+export { backoffDelay } from "./backoff";

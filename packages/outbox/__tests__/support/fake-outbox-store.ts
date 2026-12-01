@@ -26,7 +26,9 @@ export interface LeasedWriteCall {
  *
  * `holdNextClaim` and `holdNextMarkDispatched` keep the next call pending
  * until the test releases it, and every call is recorded, so a test sees what
- * the relay did and when.
+ * the relay did and when. `failNextClaim`, `failNextMarkDispatched` and
+ * `failNextReschedule` make the next call reject, before it changes
+ * anything; `takeOverLease` plays another relay that claimed the message.
  */
 export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
   Transaction,
@@ -41,6 +43,9 @@ export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
   readonly #messages: OutboxMessage<E>[] = [];
   readonly #claimHolds: Deferred<void>[] = [];
   readonly #markDispatchedHolds: Deferred<void>[] = [];
+  readonly #claimFailures: unknown[] = [];
+  readonly #markDispatchedFailures: unknown[] = [];
+  readonly #rescheduleFailures: unknown[] = [];
   #tokens = 0;
   #pendingCalls = 0;
 
@@ -74,6 +79,7 @@ export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
       if (hold !== undefined) {
         await hold.promise;
       }
+      this.#throwNext(this.#claimFailures);
       const now = options.now.getTime();
       let due: { index: number; message: OutboxMessage<E> } | undefined;
       this.#messages.forEach((message, index) => {
@@ -123,6 +129,7 @@ export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
       if (hold !== undefined) {
         await hold.promise;
       }
+      this.#throwNext(this.#markDispatchedFailures);
       const index = this.#leasedIndex(message);
       const stored = this.#messages[index];
       if (stored === undefined) {
@@ -147,15 +154,18 @@ export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
       token: message.lease.token,
       at: nextAttemptAt,
     });
-    return this.#track(() => {
-      const index = this.#leasedIndex(message);
-      const stored = this.#messages[index];
-      if (stored === undefined) {
-        return Promise.resolve(false);
-      }
-      this.#messages[index] = { ...stored, lease: null, nextAttemptAt };
-      return Promise.resolve(true);
-    });
+    return this.#track(() =>
+      Promise.resolve().then(() => {
+        this.#throwNext(this.#rescheduleFailures);
+        const index = this.#leasedIndex(message);
+        const stored = this.#messages[index];
+        if (stored === undefined) {
+          return false;
+        }
+        this.#messages[index] = { ...stored, lease: null, nextAttemptAt };
+        return true;
+      }),
+    );
   }
 
   /** Keeps the next `claim` pending, before it reads the outbox, until the returned deferred resolves. */
@@ -172,6 +182,43 @@ export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
     return hold;
   }
 
+  /** Makes the next `claim` reject with `error`, before it reads the outbox. */
+  failNextClaim(error: unknown): void {
+    this.#claimFailures.push(error);
+  }
+
+  /** Makes the next `markDispatched` reject with `error`, before it writes. */
+  failNextMarkDispatched(error: unknown): void {
+    this.#markDispatchedFailures.push(error);
+  }
+
+  /** Makes the next `reschedule` reject with `error`, before it writes. */
+  failNextReschedule(error: unknown): void {
+    this.#rescheduleFailures.push(error);
+  }
+
+  /**
+   * Gives the lease of `eventId`'s message to another relay, as its claim
+   * once the lease expired would: a new token, until `expiresAt`, and one
+   * more attempt. The relay that held the lease has lost it. Not recorded
+   * in `claimCalls`, which are the relay's.
+   */
+  takeOverLease(eventId: string, expiresAt: Date): void {
+    const index = this.#messages.findIndex(
+      (message) => message.eventId === eventId,
+    );
+    const stored = this.#messages[index];
+    if (stored === undefined) {
+      throw new Error(`FakeOutboxStore: no message ${eventId}`);
+    }
+    this.#tokens += 1;
+    this.#messages[index] = {
+      ...stored,
+      attempts: stored.attempts + 1,
+      lease: { token: `lease-${String(this.#tokens)}`, expiresAt },
+    };
+  }
+
   /** The stored message of `eventId`, as it is now. */
   message(eventId: string): OutboxMessage<E> | undefined {
     return this.#messages.find((message) => message.eventId === eventId);
@@ -185,6 +232,12 @@ export class FakeOutboxStore<E extends Event = Event> implements OutboxStore<
         stored.lease !== null &&
         stored.lease.token === message.lease.token,
     );
+  }
+
+  #throwNext(failures: unknown[]): void {
+    if (failures.length > 0) {
+      throw failures.shift();
+    }
   }
 
   async #track<T>(call: () => Promise<T>): Promise<T> {
