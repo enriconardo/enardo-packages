@@ -13,3 +13,9 @@ export type {
 } from "./idempotent-event-handler";
 export { RelayWakingUnitOfWork } from "./relay-waking-unit-of-work";
 export type { RelayWaker } from "./relay-waking-unit-of-work";
+export { OutboxRelay } from "./outbox-relay";
+export type {
+  BackoffOptions,
+  OutboxLogger,
+  OutboxRelayOptions,
+} from "./outbox-relay";
