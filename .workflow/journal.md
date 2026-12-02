@@ -32,3 +32,6 @@ Constraints: docs only; remove the backlog item in the same task.
 ## Log
 
 - 2026-12-02T11:56:29Z opened on 486b3e2 of main
+- 2026-12-02T11:58:27Z close-review-fb6b2b7: .git/overload/kept/docs/outbox/readme-idempotent-example/close-review-fb6b2b7.md
+- 2026-12-02T11:58:27Z final review round 1 on fb6b2b7: 0 blocking
+- 2026-12-02T12:00:31Z human: "applica il suggerimento e poi procedi col merge"

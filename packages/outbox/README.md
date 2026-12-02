@@ -96,7 +96,7 @@ bus.subscribe(
 );
 ```
 
-`updateCatalogView` has `handle(event, transaction, context)`: it writes the product's row of the catalog view through the `transaction`, so a repeated delivery finds the mark and leaves the row as it is. The `name` is stable across deploys and unique among the handlers of an event. An event already handled under that name resolves `undefined` without calling the handler. An effect outside the transaction (an email, an HTTP call) is not rolled back: it can still happen twice, and the service it calls needs its own key (the `eventId`).
+`updateCatalogView` has `handle(event, transaction, context)`: it writes the product's row of the catalog view through the `transaction`. The `name` is stable across deploys and unique among the handlers of an event. An event already handled under that name resolves `undefined` without calling the handler, so a repeated delivery leaves the row as it is. An effect outside the transaction (an email, an HTTP call) is not rolled back: it can still happen twice, and the service it calls needs its own key (the `eventId`).
 
 ### Options
 
