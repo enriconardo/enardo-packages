@@ -3,7 +3,7 @@
 branch: feature/outbox/transactional-outbox
 tier: L
 command: build
-phase: l/chunk-7/test
+phase: l/chunk-8/implement
 base: 5077e0c
 started: 2026-12-01T15:59:45Z
 verify_red_streak: 0
@@ -15,6 +15,8 @@ approved: 5077e0c
 Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its *Why*, *What* and *Decisions* hold the intent.
 
 ## Open findings
+
+- flaky test, committed in chunk 6 (reported by chunk 7's test-author): packages/outbox-mongo/__tests__/mongo-handled-event-store.test.ts:55 brackets `handledAt` between two `new Date()` reads; the container's clock sometimes steps back ~3 s (host resync), and it failed once in 60 package runs (`expected 1796196580633 to be less than or equal to 1796196577437`). For the human at the checkpoint: fix in this branch (a test-only commit) or a backlog item.
 
 - [resolved: spec correction, Decision 20, cap in retention.ts] chunk 5 (step review round 1): `retentionSeconds` above 2_147_483_647 passes the schema functions and fails only at `syncSchema` (server: TTL must fit 32 bits), leaving the collection without its indexes. The spec says "a positive integer", silent on the upper limit: the human decides whether to cap it (a spec correction).
 
@@ -56,3 +58,5 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 - 2026-12-02T06:58:29Z step review chunk 6 round 1 on 1297927c5ed5263779ef7b5ad7bf40410c15814e: 2 findings (test), both accepted
 - 2026-12-02T07:03:52Z chunk-6-review-a4848acbf2f2: .git/overload/kept/feature/outbox/transactional-outbox/chunk-6-review-a4848acbf2f2.md
 - 2026-12-02T07:03:52Z step review chunk 6 round 2 on a4848acbf2f263c76ffabe14c8558c834c429ee1: 0 findings
+- 2026-12-02T07:39:32Z chunk-7-review-76af4bd6a70a: .git/overload/kept/feature/outbox/transactional-outbox/chunk-7-review-76af4bd6a70a.md
+- 2026-12-02T07:39:32Z step review chunk 7 round 1 on 76af4bd6a70a90363673147acfe95e757d8d37fa: 0 findings
