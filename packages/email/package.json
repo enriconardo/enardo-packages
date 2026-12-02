@@ -1,7 +1,7 @@
 {
   "name": "@enardo/email",
-  "version": "1.0.0",
-  "description": "Email sender contract: the message types and the errors of send.",
+  "version": "1.1.0",
+  "description": "Email sender contract: the message types, the errors of send, and a recording sender for tests.",
   "author": "Enrico Nardo <hello@enriconardo.com>",
   "license": "UNLICENSED",
   "publishConfig": {
@@ -16,12 +16,16 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.mts",
+      "import": "./dist/testing.mjs"
     }
   },
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "tsdown src/index.ts --format esm --dts",
-    "dev": "tsdown src/index.ts --format esm --dts --watch",
+    "build": "tsdown --entry.index src/index.ts --entry.testing src/testing/index.ts --format esm --dts",
+    "dev": "tsdown --entry.index src/index.ts --entry.testing src/testing/index.ts --format esm --dts --watch",
     "lint": "eslint src __tests__",
     "lint:fix": "eslint src __tests__ --fix",
     "format": "prettier --write src __tests__",

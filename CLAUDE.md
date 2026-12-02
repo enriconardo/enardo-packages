@@ -48,7 +48,7 @@ Packages are published through the `publish` skill, each publish approved by the
 - A driver (`mongodb`, `nodemailer`) and the contract an adapter implements are peer and dev dependencies of the adapter. An app lists both for every adapter it runs in its own `dependencies`, since pnpm never reports a missing one; another package, only when its own code runs it. Every package of an app takes a contract on one specifier, a catalog entry in a workspace (ADR 0013).
 - `@enardo/*` packages never depend on a project's packages.
 - A package logs only what its caller cannot see, at `debug` or `warn`, and takes no `logger` without a log point (ADR 0014).
-- One entry point, `src/index.ts` → `dist/index.mjs` + `.d.mts`; the config packages ship their files as they are.
+- The main entry is `src/index.ts` → `dist/index.mjs` + `.d.mts`; the config packages ship their files as they are.
 - An error a caller may handle by `code` extends `BaseError` from `@enardo/errors`; misuse and misconfiguration throw native errors. A concrete class declares its `name` as a field and its codes with `declare readonly code`; a code belongs to one concrete class across packages. Recognize an error with `isBaseErrorLike` and its `code`, never `instanceof BaseError`; `instanceof` with a specific class only as ADR 0012 point 3 and ADR 0013 say ([its README](packages/errors/README.md)).
 
 ## Code conventions
