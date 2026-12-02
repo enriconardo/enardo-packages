@@ -4,7 +4,13 @@ import {
   EmailSendFailedError,
   InvalidEmailMessageError,
 } from "~/index";
-import type { EmailMessage, EmailRecipient, EmailSender } from "~/index";
+import type {
+  EmailMessage,
+  EmailRecipient,
+  EmailSender,
+  InvalidEmailMessageDetails,
+  SendEmailOptions,
+} from "~/index";
 import { RecordingEmailSender } from "~/testing";
 import type { SendFailure, SentEmail } from "~/testing";
 
@@ -45,6 +51,110 @@ function onlyRecordOf(sender: RecordingEmailSender): SentEmail {
     throw new Error("no record");
   }
   return record;
+}
+
+/** The single recipient of a record's `to`, which the test knows not to be a list. */
+function singleOf(to: EmailMessage["to"]): EmailRecipient {
+  if (Array.isArray(to)) {
+    return expect.unreachable("the record's to is a list");
+  }
+  return to as EmailRecipient;
+}
+
+/** A recipient the types refuse, or one whose fields are getters. */
+const recipientOf = (fields: object): EmailRecipient =>
+  fields as EmailRecipient;
+
+/** A valid message without `from`, new on each call. */
+const noFrom = (): EmailMessage => ({
+  to: { address: "anna@example.test" },
+  subject: "Welcome",
+  text: "Hello",
+});
+
+/** A value the types refuse, handed to `send` as a message. */
+const unchecked = (message: unknown): EmailMessage => message as EmailMessage;
+
+/**
+ * `sender.send(message, options)`, failing the test when it throws instead of
+ * returning a promise: the contract's errors are rejections.
+ */
+function attempt(
+  sender: RecordingEmailSender,
+  message: EmailMessage,
+  options?: SendEmailOptions,
+): Promise<void> {
+  const call: { pending?: Promise<void> } = {};
+  expect(() => {
+    call.pending = sender.send(message, options);
+  }).not.toThrow();
+  const { pending } = call;
+  if (pending === undefined) {
+    return expect.unreachable("send returned no promise");
+  }
+  return pending;
+}
+
+/** What `pending` rejects with, failing the test when it resolves. */
+async function rejectionOf(pending: Promise<unknown>): Promise<unknown> {
+  try {
+    await pending;
+  } catch (error: unknown) {
+    return error;
+  }
+  return expect.unreachable("send resolved instead of rejecting");
+}
+
+/** Checks that `pending` rejects with an `InvalidEmailMessageError` of `details`. */
+async function expectInvalid(
+  pending: Promise<unknown>,
+  details: InvalidEmailMessageDetails,
+): Promise<void> {
+  const error = await rejectionOf(pending);
+  expect(error).toBeInstanceOf(InvalidEmailMessageError);
+  expect(error).toHaveProperty("code", "INVALID_EMAIL_MESSAGE");
+  expect(error).toHaveProperty("details", details);
+}
+
+/** Checks that `pending` rejects with a `TypeError` with no `code`, and returns it. */
+async function expectTypeErrorOf(
+  pending: Promise<unknown>,
+): Promise<TypeError> {
+  const error = await rejectionOf(pending);
+  expect(error).toBeInstanceOf(TypeError);
+  expect(error).not.toHaveProperty("code");
+  return error as TypeError;
+}
+
+/**
+ * A getter that answers `first()` on its first read and `later` after, and
+ * counts its reads.
+ */
+function changingGetter(
+  first: () => unknown,
+  later: unknown,
+): { readonly get: () => unknown; readonly reads: () => number } {
+  let reads = 0;
+  return {
+    get: () => {
+      reads += 1;
+      return reads === 1 ? first() : later;
+    },
+    reads: () => reads,
+  };
+}
+
+/** `target` with `key` defined as an enumerable getter. */
+function withGetter<T extends object>(
+  target: T,
+  key: PropertyKey,
+  get: () => unknown,
+): T {
+  return Object.defineProperty(target, key, {
+    get,
+    enumerable: true,
+    configurable: true,
+  });
 }
 
 describe("RecordingEmailSender", () => {
@@ -587,6 +697,418 @@ describe("RecordingEmailSender", () => {
 
         await expect(sender.send(valid())).rejects.toThrow(RangeError);
         expect(sender.sent()).toStrictEqual([]);
+      },
+    );
+  });
+
+  describe("validation", () => {
+    it("19: an empty to rejects with InvalidEmailMessageError { field: to, reason: empty }, records nothing, and counts the attempt", async () => {
+      const sender = new RecordingEmailSender();
+
+      await expectInvalid(attempt(sender, messageTo([])), {
+        field: "to",
+        reason: "empty",
+      });
+
+      expect(sender.sent()).toStrictEqual([]);
+      expect(sender.last()).toBeUndefined();
+      expect(sender.attempts).toBe(1);
+    });
+
+    it("19: an empty to rejects with InvalidEmailMessageError even with failWith set", async () => {
+      const sender = new RecordingEmailSender();
+      sender.failWith(new EmailSendFailedError({ retryable: true }));
+
+      await expectInvalid(attempt(sender, messageTo([])), {
+        field: "to",
+        reason: "empty",
+      });
+      expect(sender.attempts).toBe(1);
+    });
+
+    it("19: an empty to leaves a queued failNext in place: the next valid send rejects with it", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failNext(failure);
+
+      await expectInvalid(attempt(sender, messageTo([])), {
+        field: "to",
+        reason: "empty",
+      });
+
+      await expect(attempt(sender, valid())).rejects.toBe(failure);
+      await expect(attempt(sender, valid())).resolves.toBeUndefined();
+      expect(sender.sent()).toHaveLength(1);
+      expect(sender.attempts).toBe(3);
+    });
+
+    it.each<[string, EmailMessage["to"], number]>([
+      ["an empty address as the single to", recipientOf({ address: "" }), 0],
+      [
+        "a blank address at to[1]",
+        [{ address: "anna@example.test" }, { address: "  " }],
+        1,
+      ],
+      [
+        "null at to[0] of a list",
+        unchecked({ to: [null, { address: "anna@example.test" }] }).to,
+        0,
+      ],
+      [
+        "a string at to[0] of a list",
+        unchecked({ to: ["anna@example.test"] }).to,
+        0,
+      ],
+      [
+        "an address that is not a string at to[0]",
+        [recipientOf({ address: 42 })],
+        0,
+      ],
+      ["a recipient without an address", recipientOf({ name: "Anna" }), 0],
+    ])(
+      "20: %s rejects with InvalidEmailMessageError { field: to, reason: address } and its index",
+      async (_label, to, index) => {
+        const sender = new RecordingEmailSender();
+
+        await expectInvalid(attempt(sender, messageTo(to)), {
+          field: "to",
+          reason: "address",
+          index,
+        });
+
+        expect(sender.sent()).toStrictEqual([]);
+        expect(sender.attempts).toBe(1);
+      },
+    );
+
+    it.each<["from" | "replyTo", string, unknown]>([
+      ["from", "an empty address", { address: "" }],
+      ["from", "a blank address", { address: " \t " }],
+      ["from", "null", null],
+      ["from", "a string", "noreply@example.test"],
+      ["from", "an address that is not a string", { address: 42 }],
+      ["replyTo", "an empty address", { address: "" }],
+      ["replyTo", "a blank address", { address: "   " }],
+      ["replyTo", "null", null],
+      ["replyTo", "a string", "help@example.test"],
+    ])(
+      "20: a %s of %s rejects with InvalidEmailMessageError { field, reason: address }",
+      async (field, _label, value) => {
+        const sender = new RecordingEmailSender();
+
+        await expectInvalid(
+          attempt(
+            sender,
+            unchecked({
+              ...messageTo({ address: "anna@example.test" }),
+              [field]: value,
+            }),
+          ),
+          { field, reason: "address" },
+        );
+
+        expect(sender.sent()).toStrictEqual([]);
+        expect(sender.attempts).toBe(1);
+      },
+    );
+
+    it("20: a refused address rejects with InvalidEmailMessageError even with failWith set, and leaves it in place", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: false });
+      sender.failWith(failure);
+
+      await expectInvalid(attempt(sender, messageTo({ address: " " })), {
+        field: "to",
+        reason: "address",
+        index: 0,
+      });
+
+      await expect(attempt(sender, valid())).rejects.toBe(failure);
+    });
+
+    // Distinctive content, which the error's message must not hold.
+    const SECRET = {
+      to: { address: "hidden-recipient@example.test", name: "Hidden Name" },
+      from: { address: "hidden-sender@example.test" },
+      subject: "Quarterly figures 4b1d",
+      text: "Body 7f3a",
+      html: "<p>Markup 91c2</p>",
+    } as const;
+
+    it.each<["subject" | "text" | "html", unknown]>([
+      ["subject", null],
+      ["subject", 42],
+      ["text", null],
+      ["text", 42],
+      ["html", null],
+      ["html", 42],
+    ])(
+      "21: a %s of %s rejects with a TypeError with no code, which names the field and holds none of the content",
+      async (field, value) => {
+        const sender = new RecordingEmailSender();
+
+        const error = await expectTypeErrorOf(
+          attempt(sender, unchecked({ ...SECRET, [field]: value })),
+        );
+
+        expect(error.message).toContain(field);
+        for (const content of [
+          SECRET.to.address,
+          SECRET.to.name,
+          SECRET.from.address,
+          SECRET.subject,
+          SECRET.text,
+          SECRET.html,
+        ]) {
+          expect(error.message).not.toContain(content);
+        }
+        expect(sender.sent()).toStrictEqual([]);
+        expect(sender.attempts).toBe(1);
+      },
+    );
+
+    it("21: a message without html, or with html undefined, is accepted and recorded without html", async () => {
+      const sender = new RecordingEmailSender();
+      const withoutHtml = {
+        to: SECRET.to,
+        from: SECRET.from,
+        subject: SECRET.subject,
+        text: SECRET.text,
+      };
+
+      await expect(
+        attempt(sender, { ...withoutHtml }),
+      ).resolves.toBeUndefined();
+      await expect(
+        attempt(sender, { ...withoutHtml, html: undefined }),
+      ).resolves.toBeUndefined();
+
+      const sent = sender.sent();
+      expect(sent).toHaveLength(2);
+      for (const record of sent) {
+        expect(record.message).not.toHaveProperty("html");
+      }
+    });
+
+    it("21: content that is not a string leaves a queued failNext in place", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failNext(failure);
+
+      await expectTypeErrorOf(
+        attempt(sender, unchecked({ ...valid(), subject: null })),
+      );
+
+      await expect(attempt(sender, valid())).rejects.toBe(failure);
+    });
+
+    it("22: a message without from, on a sender without defaultFrom, rejects with an Error with no code", async () => {
+      const sender = new RecordingEmailSender();
+      const withoutFrom = noFrom();
+
+      for (const message of [
+        withoutFrom,
+        { ...withoutFrom, from: undefined },
+      ]) {
+        const error = await rejectionOf(attempt(sender, message));
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(InvalidEmailMessageError);
+        expect(error).not.toHaveProperty("code");
+      }
+
+      expect(sender.sent()).toStrictEqual([]);
+      expect(sender.attempts).toBe(2);
+    });
+
+    it("22: a missing sender leaves a queued failNext in place", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failNext(failure);
+      const withoutFrom = noFrom();
+
+      await rejectionOf(attempt(sender, withoutFrom));
+
+      await expect(attempt(sender, valid())).rejects.toBe(failure);
+    });
+
+    it("22: a message without from, on a sender with defaultFrom, is recorded without from", async () => {
+      const sender = new RecordingEmailSender({ defaultFrom: SENDER });
+      const message: EmailMessage = {
+        to: { address: "anna@example.test" },
+        subject: "Welcome",
+        text: "Hello",
+      };
+
+      await expect(attempt(sender, message)).resolves.toBeUndefined();
+
+      const record = onlyRecordOf(sender);
+      expect(record.message).toStrictEqual({
+        to: { address: "anna@example.test" },
+        subject: "Welcome",
+        text: "Hello",
+      });
+      expect(record.message).not.toHaveProperty("from");
+    });
+
+    it("22: a message with from, on a sender with defaultFrom, is recorded with its own from", async () => {
+      const sender = new RecordingEmailSender({ defaultFrom: SENDER });
+
+      await attempt(
+        sender,
+        messageTo(
+          { address: "anna@example.test" },
+          { from: { address: "other@example.test" } },
+        ),
+      );
+
+      expect(onlyRecordOf(sender).message.from).toStrictEqual({
+        address: "other@example.test",
+      });
+    });
+
+    it.each<[string, unknown]>([
+      ["an empty address", { address: "" }],
+      ["a blank address", { address: "   " }],
+      ["an address that is not a string", { address: 42 }],
+      ["null", null],
+      ["a string", "noreply@example.test"],
+    ])(
+      "23: a defaultFrom of %s makes the constructor throw a TypeError",
+      (_label, defaultFrom) => {
+        expect(
+          () =>
+            new RecordingEmailSender({
+              defaultFrom: defaultFrom as EmailRecipient,
+            }),
+        ).toThrow(TypeError);
+      },
+    );
+
+    // Where a value of the caller's sits, made into a getter: the message and
+    // options that hold it, and its copy in the record.
+    const placements: readonly {
+      readonly field: string;
+      readonly first: () => unknown;
+      readonly later: unknown;
+      readonly place: (
+        get: () => unknown,
+      ) => readonly [EmailMessage, SendEmailOptions?];
+      readonly recorded: (record: SentEmail) => unknown;
+    }[] = [
+      {
+        field: "to",
+        first: () => ({ address: "anna@example.test" }),
+        later: [],
+        place: (get) => [withGetter(valid(), "to", get)],
+        recorded: (record) => record.message.to,
+      },
+      {
+        field: "to[0]",
+        first: () => ({ address: "anna@example.test" }),
+        later: null,
+        place: (get) => [messageTo(withGetter<EmailRecipient[]>([], 0, get))],
+        recorded: (record) => listOf(record.message.to)[0],
+      },
+      {
+        field: "the address of to",
+        first: () => "anna@example.test",
+        later: "",
+        place: (get) => [
+          messageTo(withGetter(recipientOf({}), "address", get)),
+        ],
+        recorded: (record) => singleOf(record.message.to).address,
+      },
+      {
+        field: "the name of to",
+        first: () => "Anna",
+        later: 42,
+        place: (get) => [
+          messageTo(
+            withGetter(
+              recipientOf({ address: "anna@example.test" }),
+              "name",
+              get,
+            ),
+          ),
+        ],
+        recorded: (record) => singleOf(record.message.to).name,
+      },
+      {
+        field: "subject",
+        first: () => "Welcome",
+        later: 42,
+        place: (get) => [withGetter(valid(), "subject", get)],
+        recorded: (record) => record.message.subject,
+      },
+      {
+        field: "text",
+        first: () => "Hello",
+        later: null,
+        place: (get) => [withGetter(valid(), "text", get)],
+        recorded: (record) => record.message.text,
+      },
+      {
+        field: "html",
+        first: () => "<p>Hello</p>",
+        later: 42,
+        place: (get) => [withGetter(valid(), "html", get)],
+        recorded: (record) => record.message.html,
+      },
+      {
+        field: "from",
+        first: () => ({ address: "noreply@example.test" }),
+        later: null,
+        place: (get) => [withGetter(valid(), "from", get)],
+        recorded: (record) => record.message.from,
+      },
+      {
+        field: "replyTo",
+        first: () => ({ address: "help@example.test" }),
+        later: { address: "" },
+        place: (get) => [withGetter(valid(), "replyTo", get)],
+        recorded: (record) => record.message.replyTo,
+      },
+      {
+        field: "options.tags",
+        first: () => ({ campaign: "welcome" }),
+        later: undefined,
+        place: (get) => [
+          valid(),
+          withGetter<SendEmailOptions>({}, "tags", get),
+        ],
+        recorded: (record) => record.tags,
+      },
+    ];
+
+    it.each(placements)(
+      "24: a getter on $field that throws rejects send with what it threw, and nothing is recorded",
+      async ({ place }) => {
+        const sender = new RecordingEmailSender();
+        const thrown = new Error("thrown by the caller's getter");
+        const [message, options] = place(() => {
+          throw thrown;
+        });
+
+        await expect(attempt(sender, message, options)).rejects.toBe(thrown);
+
+        expect(sender.sent()).toStrictEqual([]);
+        expect(sender.attempts).toBe(1);
+      },
+    );
+
+    it.each(placements)(
+      "25: a getter on $field that answers differently on a second read is read once, and the record holds its first answer",
+      async ({ first, later, place, recorded }) => {
+        const sender = new RecordingEmailSender();
+        const getter = changingGetter(first, later);
+        const [message, options] = place(getter.get);
+
+        await expect(
+          attempt(sender, message, options),
+        ).resolves.toBeUndefined();
+
+        expect(getter.reads()).toBe(1);
+        expect(recorded(onlyRecordOf(sender))).toStrictEqual(first());
       },
     );
   });

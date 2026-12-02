@@ -4,6 +4,7 @@ import type {
   SendEmailOptions,
 } from "~/email.types";
 import type { EmailSender } from "~/email-sender";
+import { InvalidEmailMessageError } from "~/errors";
 import type {
   EmailRecipientsRefusedError,
   EmailSendFailedError,
@@ -24,28 +25,21 @@ export interface RecordingEmailSenderOptions {
   defaultFrom?: EmailRecipient;
 }
 
-function copyRecipient(recipient: EmailRecipient): EmailRecipient {
+/** Reads a recipient's fields once; `undefined` when it is refused. */
+function readRecipient(value: unknown): EmailRecipient | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { address, name } = value as { address?: unknown; name?: unknown };
+  if (typeof address !== "string" || address.trim() === "") return undefined;
   return Object.freeze({
-    address: recipient.address,
-    ...(recipient.name !== undefined && { name: recipient.name }),
+    address,
+    ...(name !== undefined && { name: name as string }),
   });
 }
 
-function copyMessage(message: EmailMessage): Readonly<EmailMessage> {
-  const { to } = message;
-  const copy: EmailMessage = {
-    to: Array.isArray(to)
-      ? Object.freeze((to as readonly EmailRecipient[]).map(copyRecipient))
-      : copyRecipient(to as EmailRecipient),
-    subject: message.subject,
-    text: message.text,
-    ...(message.html !== undefined && { html: message.html }),
-    ...(message.from !== undefined && { from: copyRecipient(message.from) }),
-    ...(message.replyTo !== undefined && {
-      replyTo: copyRecipient(message.replyTo),
-    }),
-  };
-  return Object.freeze(copy);
+function requireString(field: string, value: unknown): void {
+  if (typeof value !== "string") {
+    throw new TypeError(`The email's ${field} is not a string`);
+  }
 }
 
 /**
@@ -61,15 +55,24 @@ export class RecordingEmailSender implements EmailSender {
 
   private queue: { error: SendFailure; left: number }[] = [];
 
+  private readonly hasDefaultFrom: boolean;
+
   constructor(options?: RecordingEmailSenderOptions) {
-    void options;
+    const defaultFrom = options?.defaultFrom;
+    if (defaultFrom !== undefined && readRecipient(defaultFrom) === undefined) {
+      throw new TypeError("The address of defaultFrom is refused");
+    }
+    this.hasDefaultFrom = defaultFrom !== undefined;
   }
 
-  send(message: EmailMessage, options?: SendEmailOptions): Promise<void> {
+  // `async` so that what validation throws, a caller's getter's value
+  // included, is the rejection as it is.
+  async send(message: EmailMessage, options?: SendEmailOptions): Promise<void> {
     this.count += 1;
+    const record = this.validate(message, options);
     const failure = this.nextFailure();
     if (failure !== undefined) {
-      const { to } = message;
+      const { to } = record.message;
       const size = Array.isArray(to) ? to.length : 1;
       if (
         failure.code === "EMAIL_RECIPIENTS_REFUSED" &&
@@ -77,23 +80,90 @@ export class RecordingEmailSender implements EmailSender {
           ({ index }) => !Number.isInteger(index) || index < 0 || index >= size,
         )
       ) {
-        return Promise.reject(
-          new RangeError(
-            "The configured EmailRecipientsRefusedError names a recipient that `to` does not hold",
-          ),
+        throw new RangeError(
+          "The configured EmailRecipientsRefusedError names a recipient that `to` does not hold",
         );
       }
-      return Promise.reject(failure);
+      throw failure;
     }
+    this.records = [...this.records, record];
+  }
+
+  /** Checks the message as the port's contract says, reading each value once, and builds its record. */
+  private validate(
+    message: EmailMessage,
+    options: SendEmailOptions | undefined,
+  ): SentEmail {
+    const rawTo: unknown = message.to;
+    let to: EmailRecipient | readonly EmailRecipient[];
+    if (Array.isArray(rawTo)) {
+      const list = rawTo as readonly unknown[];
+      if (list.length === 0) {
+        throw new InvalidEmailMessageError({ field: "to", reason: "empty" });
+      }
+      const copies: EmailRecipient[] = [];
+      for (let index = 0; index < list.length; index += 1) {
+        const copy = readRecipient(list[index]);
+        if (copy === undefined) {
+          throw new InvalidEmailMessageError({
+            field: "to",
+            reason: "address",
+            index,
+          });
+        }
+        copies.push(copy);
+      }
+      to = Object.freeze(copies);
+    } else {
+      const copy = readRecipient(rawTo);
+      if (copy === undefined) {
+        throw new InvalidEmailMessageError({
+          field: "to",
+          reason: "address",
+          index: 0,
+        });
+      }
+      to = copy;
+    }
+
+    const rawFrom: unknown = message.from;
+    const from = rawFrom === undefined ? undefined : readRecipient(rawFrom);
+    if (rawFrom !== undefined && from === undefined) {
+      throw new InvalidEmailMessageError({ field: "from", reason: "address" });
+    }
+    const rawReplyTo: unknown = message.replyTo;
+    const replyTo =
+      rawReplyTo === undefined ? undefined : readRecipient(rawReplyTo);
+    if (rawReplyTo !== undefined && replyTo === undefined) {
+      throw new InvalidEmailMessageError({
+        field: "replyTo",
+        reason: "address",
+      });
+    }
+
+    const subject: unknown = message.subject;
+    const text: unknown = message.text;
+    const html: unknown = message.html;
+    requireString("subject", subject);
+    requireString("text", text);
+    if (html !== undefined) requireString("html", html);
+    if (from === undefined && !this.hasDefaultFrom) {
+      throw new Error("The email has no sender: no from and no defaultFrom");
+    }
+
     const tags = options?.tags;
-    this.records = [
-      ...this.records,
-      Object.freeze({
-        message: copyMessage(message),
-        tags: tags === undefined ? undefined : Object.freeze({ ...tags }),
-      }),
-    ];
-    return Promise.resolve();
+    const body: EmailMessage = {
+      to,
+      subject: subject as string,
+      text: text as string,
+      ...(html !== undefined && { html: html as string }),
+      ...(from !== undefined && { from }),
+      ...(replyTo !== undefined && { replyTo }),
+    };
+    return Object.freeze({
+      message: Object.freeze(body),
+      tags: tags === undefined ? undefined : Object.freeze({ ...tags }),
+    });
   }
 
   private nextFailure(): SendFailure | undefined {
