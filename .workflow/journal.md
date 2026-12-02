@@ -3,7 +3,7 @@
 branch: feature/outbox/transactional-outbox
 tier: L
 command: build
-phase: l/chunk-6/test
+phase: l/chunk-7/test
 base: 5077e0c
 started: 2026-12-01T15:59:45Z
 verify_red_streak: 0
@@ -52,3 +52,7 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 - 2026-12-02T06:41:11Z human: 'procedi' (go on the retentionSeconds correction; chunk 5 back to its tests)
 - 2026-12-02T06:44:50Z chunk-5-review-05d1ea166b71: .git/overload/kept/feature/outbox/transactional-outbox/chunk-5-review-05d1ea166b71.md
 - 2026-12-02T06:44:50Z step review chunk 5 round 2 on 05d1ea166b719fa233e9fb590d1bb4aa3e5ac6e7 (first-round inputs after the spec correction): 0 findings
+- 2026-12-02T06:58:29Z chunk-6-review-1297927c5ed5: .git/overload/kept/feature/outbox/transactional-outbox/chunk-6-review-1297927c5ed5.md
+- 2026-12-02T06:58:29Z step review chunk 6 round 1 on 1297927c5ed5263779ef7b5ad7bf40410c15814e: 2 findings (test), both accepted
+- 2026-12-02T07:03:52Z chunk-6-review-a4848acbf2f2: .git/overload/kept/feature/outbox/transactional-outbox/chunk-6-review-a4848acbf2f2.md
+- 2026-12-02T07:03:52Z step review chunk 6 round 2 on a4848acbf2f263c76ffabe14c8558c834c429ee1: 0 findings
