@@ -3,7 +3,7 @@
 branch: docs/outbox/readme-idempotent-example
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: 486b3e2
 started: 2026-12-02T11:56:29Z
 verify_red_streak: 0
@@ -35,3 +35,5 @@ Constraints: docs only; remove the backlog item in the same task.
 - 2026-12-02T11:58:27Z close-review-fb6b2b7: .git/overload/kept/docs/outbox/readme-idempotent-example/close-review-fb6b2b7.md
 - 2026-12-02T11:58:27Z final review round 1 on fb6b2b7: 0 blocking
 - 2026-12-02T12:00:31Z human: "applica il suggerimento e poi procedi col merge"
+- 2026-12-02T12:01:54Z close-review-1567c62: .git/overload/kept/docs/outbox/readme-idempotent-example/close-review-1567c62.md
+- 2026-12-02T12:01:54Z final review round 2 on 1567c62: 0 blocking

@@ -49,8 +49,6 @@ In the order approved.
   - From chunk 8 and the final review of `feature/outbox/transactional-outbox` (2026-12-02).
 - **The logger's tests bracket winston's timestamp between two clock reads.** `packages/logger/__tests__/winston/console-logger.test.ts:68-80` (`expectBetween`, with `Date.now()` before and after) can fail when the dev container's clock steps back, as the outbox's `handledAt` test did; the root `CLAUDE.md`, *Testing*, now refuses the pattern.
   - From the lesson critic of `feature/outbox/transactional-outbox` (2026-12-02).
-- **`@enardo/outbox`'s README illustrates `IdempotentEventHandler` with an email.** Its example handler sends a welcome mail, the one effect outside the transaction the wrapper does not cover; a database write in the handler's transaction would show what the wrapper guarantees.
-  - From the final review of `feature/outbox/transactional-outbox` (2026-12-02).
 - **`OutboxRelay.stop()`'s JSDoc leaves out a second call while stopping.** The spec has it resolve with the pending `stop()`, and the code does; the JSDoc does not say so.
   - From the final review of `feature/outbox/transactional-outbox` (2026-12-02).
 
