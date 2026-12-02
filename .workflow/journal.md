@@ -3,7 +3,7 @@
 branch: feature/outbox/transactional-outbox
 tier: L
 command: build
-phase: close/check
+phase: close/write
 base: 5077e0c
 started: 2026-12-01T15:59:45Z
 verify_red_streak: 0
@@ -87,3 +87,6 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 - 2026-12-02T08:50:42Z human: 'si' (go on chunk 9)
 - 2026-12-02T08:54:46Z chunk-9-review-b7406037f090: .git/overload/kept/feature/outbox/transactional-outbox/chunk-9-review-b7406037f090.md
 - 2026-12-02T08:54:46Z step review chunk 9 round 1 on b7406037f090205617a97129288061e9b1b2c2f8: 0 findings
+- 2026-12-02T08:56:17Z close-review-3e5a0113bf75: .git/overload/kept/feature/outbox/transactional-outbox/close-review-3e5a0113bf75.md
+- 2026-12-02T08:56:17Z final review round 2 on 3e5a0113bf75ae2bb597415055c0d106b43e433c: 0 blocking
+- 2026-12-02T08:57:19Z human: 'ok' (go: write lesson 1 and backlog candidates 1-4, then integrate)
