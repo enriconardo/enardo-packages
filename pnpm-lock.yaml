@@ -557,6 +557,61 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@24.19.2)(@vitest/browser-playwright@4.1.12)(vite@8.2.4(@types/node@24.19.2))
 
+  packages/outbox-mongo:
+    dependencies:
+      '@enardo/database-mongo':
+        specifier: workspace:^
+        version: link:../database-mongo
+      '@enardo/events':
+        specifier: workspace:^
+        version: link:../events
+      '@enardo/transaction-manager-mongo':
+        specifier: workspace:^
+        version: link:../transaction-manager-mongo
+    devDependencies:
+      '@enardo/eslint-config':
+        specifier: workspace:^
+        version: link:../eslint-config
+      '@enardo/outbox':
+        specifier: workspace:^
+        version: link:../outbox
+      '@enardo/transaction-manager':
+        specifier: workspace:^
+        version: link:../transaction-manager
+      '@enardo/typescript-config':
+        specifier: workspace:^
+        version: link:../typescript-config
+      '@enardo/uow-repository':
+        specifier: workspace:^
+        version: link:../uow-repository
+      '@enardo/vitest-config':
+        specifier: workspace:^
+        version: link:../vitest-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      eslint:
+        specifier: 'catalog:'
+        version: 10.9.1
+      mongodb:
+        specifier: ^7.6.0
+        version: 7.6.0
+      mongodb-memory-server:
+        specifier: 'catalog:'
+        version: 11.4.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.6
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(typescript@6.0.3)(unrun@0.2.39)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@24.19.2)(@vitest/browser-playwright@4.1.12)(vite@8.2.4(@types/node@24.19.2))
+
   packages/password-hasher:
     dependencies:
       '@enardo/errors':

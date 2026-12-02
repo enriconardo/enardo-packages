@@ -1,0 +1,60 @@
+{
+  "name": "@enardo/outbox-mongo",
+  "version": "1.0.0",
+  "description": "MongoDB schemas and stores for the @enardo/outbox transactional outbox.",
+  "author": "Enrico Nardo <hello@enriconardo.com>",
+  "license": "UNLICENSED",
+  "publishConfig": {
+    "registry": "https://npm.enriconardo.com/"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "tsdown src/index.ts --format esm --dts",
+    "dev": "tsdown src/index.ts --format esm --dts --watch",
+    "lint": "eslint src __tests__",
+    "lint:fix": "eslint src __tests__ --fix",
+    "format": "prettier --write src __tests__",
+    "format:check": "prettier --check src __tests__",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@enardo/database-mongo": "workspace:^",
+    "@enardo/events": "workspace:^",
+    "@enardo/transaction-manager-mongo": "workspace:^"
+  },
+  "devDependencies": {
+    "@enardo/eslint-config": "workspace:^",
+    "@enardo/outbox": "workspace:^",
+    "@enardo/transaction-manager": "workspace:^",
+    "@enardo/typescript-config": "workspace:^",
+    "@enardo/uow-repository": "workspace:^",
+    "@enardo/vitest-config": "workspace:^",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "mongodb": "^7.6.0",
+    "mongodb-memory-server": "catalog:",
+    "prettier": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@enardo/outbox": "workspace:^",
+    "mongodb": "^7.5.0"
+  }
+}

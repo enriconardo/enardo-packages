@@ -3,7 +3,7 @@
 branch: feature/outbox/transactional-outbox
 tier: L
 command: build
-phase: l/chunk-5/stub
+phase: l/chunk-6/test
 base: 5077e0c
 started: 2026-12-01T15:59:45Z
 verify_red_streak: 0
@@ -15,6 +15,8 @@ approved: 5077e0c
 Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its *Why*, *What* and *Decisions* hold the intent.
 
 ## Open findings
+
+- [resolved: spec correction, Decision 20, cap in retention.ts] chunk 5 (step review round 1): `retentionSeconds` above 2_147_483_647 passes the schema functions and fails only at `syncSchema` (server: TTL must fit 32 bits), leaving the collection without its indexes. The spec says "a positive integer", silent on the upper limit: the human decides whether to cap it (a spec correction).
 
 - [resolved in chunk 4: #warn/#debug wrappers, logger-throws and second-stop tests] for chunk 4 (step review chunk 3 round 2, unconfirmed): a logger whose `warn` throws may make `#runRounds` reject before `#round = undefined`, leaving the relay unable to run another round even after stop()/start(); chunk 4's failure handling must not leave `#round` set. Also chunk 4's case: a second `stop()` while the first is pending resolves when the first does (no test yet).
 
@@ -40,3 +42,13 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 - 2026-12-01T17:29:18Z step review chunk 4 round 2 on 6c654020843058803506eb975cb0c14b54413f60: 1 finding (test), accepted
 - 2026-12-01T17:31:51Z chunk-4-review-054177f72992: .git/overload/kept/feature/outbox/transactional-outbox/chunk-4-review-054177f72992.md
 - 2026-12-01T17:31:51Z step review chunk 4 round 3 on 054177f7299282cb6a9c4a9d6232954bf05673f1: 0 findings
+- 2026-12-01T17:41:29Z chunk-5-review-ddbffca4ec5e: .git/overload/kept/feature/outbox/transactional-outbox/chunk-5-review-ddbffca4ec5e.md
+- 2026-12-01T17:41:29Z step review chunk 5 round 1 on ddbffca4ec5e85e3eea29de731a1c3b9ffd5fcb0: 1 finding (code), spec silent on the upper limit of retentionSeconds: to the human
+- 2026-12-01T17:43:32Z human: 'Sì, max 2_147_483_647' (cap retentionSeconds at 2_147_483_647, RangeError above)
+- 2026-12-01T17:43:32Z spec correction: retentionSeconds capped at 2_147_483_647 (What, Test cases, Decision 20)
+- 2026-12-01T17:44:09Z map: .git/overload/kept/feature/outbox/transactional-outbox/map.md
+- 2026-12-01T17:45:58Z correction-review-34acbfbf9a11: .git/overload/kept/feature/outbox/transactional-outbox/correction-review-34acbfbf9a11.md
+- 2026-12-01T17:45:58Z correction review round 1 on 34acbfbf9a114190bfb13999fac8c9189988d534: 0 blocking (3 minor, accepted and written in the spec)
+- 2026-12-02T06:41:11Z human: 'procedi' (go on the retentionSeconds correction; chunk 5 back to its tests)
+- 2026-12-02T06:44:50Z chunk-5-review-05d1ea166b71: .git/overload/kept/feature/outbox/transactional-outbox/chunk-5-review-05d1ea166b71.md
+- 2026-12-02T06:44:50Z step review chunk 5 round 2 on 05d1ea166b719fa233e9fb590d1bb4aa3e5ac6e7 (first-round inputs after the spec correction): 0 findings
