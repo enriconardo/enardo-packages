@@ -54,6 +54,11 @@ In the order approved.
 - **`OutboxRelay.stop()`'s JSDoc leaves out a second call while stopping.** The spec has it resolve with the pending `stop()`, and the code does; the JSDoc does not say so.
   - From the final review of `feature/outbox/transactional-outbox` (2026-12-02).
 
+- **How the packages keep a changelog.** None has one today: a version is its `package.json` field, published through the `publish` skill, and what changed is only in the commits. Decide whether to keep one (a `CHANGELOG.md` per package, changesets, or none) and the rule that goes with it.
+  - The user's choice, deferred at the spec of `feature/email/in-memory-test-sender` (2026-12-02).
+- **Nothing in `verify` checks that a package's `exports` point at files its build writes.** Tests import `~/…`, which is `src/`: a wrong path in `exports`, or a `build` that names its output differently (tsdown's unnamed entries write `dist/testing/index.mjs`, not `dist/testing.mjs`), passes every check and ships broken. `@enardo/email/testing` is the first subpath, and `@enardo/email` is no leaf, so this differs from the item on leaf builds.
+  - From the spec review of `feature/email/in-memory-test-sender` (2026-12-02).
+
 ## Dropped
 
 What was decided against, so that it is not proposed again. One or two lines each: the reason, and where the decision lives when it lives elsewhere. The full analysis is in the history (`git log -S '<title>' -- .workflow/backlog.md docs/backlog.md`).
