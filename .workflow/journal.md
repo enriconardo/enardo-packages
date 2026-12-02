@@ -16,7 +16,7 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 
 ## Open findings
 
-- flaky test, committed in chunk 6 (reported by chunk 7's test-author): packages/outbox-mongo/__tests__/mongo-handled-event-store.test.ts:55 brackets `handledAt` between two `new Date()` reads; the container's clock sometimes steps back ~3 s (host resync), and it failed once in 60 package runs (`expected 1796196580633 to be less than or equal to 1796196577437`). For the human at the checkpoint: fix in this branch (a test-only commit) or a backlog item.
+- [resolved: chunk 9, Decision 21] flaky test, committed in chunk 6 (reported by chunk 7's test-author): packages/outbox-mongo/__tests__/mongo-handled-event-store.test.ts:55 brackets `handledAt` between two `new Date()` reads; the container's clock sometimes steps back ~3 s (host resync), and it failed once in 60 package runs (`expected 1796196580633 to be less than or equal to 1796196577437`). For the human at the checkpoint: fix in this branch (a test-only commit) or a backlog item.
 
 - [resolved: spec correction, Decision 20, cap in retention.ts] chunk 5 (step review round 1): `retentionSeconds` above 2_147_483_647 passes the schema functions and fails only at `syncSchema` (server: TTL must fit 32 bits), leaving the collection without its indexes. The spec says "a positive integer", silent on the upper limit: the human decides whether to cap it (a spec correction).
 
@@ -24,7 +24,15 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 
 ## Lesson candidates
 
+- a test that brackets a time written by the store's clock between two `new Date()` reads (chunk 6) passed its step review and flaked later: the dev container's clock steps back ~3 s on a host resync.
+
 ## Backlog candidates
+
+- (lesson-critic) packages/logger/__tests__/winston/console-logger.test.ts:68-80 brackets a winston timestamp between two `Date.now()` reads: the same latent flake.
+
+- (code-reviewer) packages/outbox/README.md: the IdempotentEventHandler example uses `sendWelcomeMail`, an effect outside the transaction the wrapper does not cover; a database write would illustrate it better.
+- (code-reviewer) packages/outbox/src/outbox-relay.ts `stop()` JSDoc: add "while stopping, resolves with the pending `stop()`".
+- [moot: fixed in chunk 9] (code-reviewer) the flaky `handledAt` bracket in packages/outbox-mongo/__tests__/mongo-handled-event-store.test.ts:38-55 (see Open findings): check a Date close to now with a few seconds' margin.
 
 - no script checks the format of the packages' markdown (`format:check` covers only `src` and `__tests__`); packages/uow-repository-mongo/README.md already fails `prettier --check` on main (found in chunk 8).
 
@@ -68,3 +76,14 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 - 2026-12-02T07:48:16Z step review chunk 8 round 2 on 5c8a1cbdbcdd647158b1951144f4f5597e1797d1: 3 findings (docs), all accepted
 - 2026-12-02T07:50:53Z chunk-8-review-b48b7beb499c: .git/overload/kept/feature/outbox/transactional-outbox/chunk-8-review-b48b7beb499c.md
 - 2026-12-02T07:50:53Z step review chunk 8 round 3 on b48b7beb499cefb9429c09e33e730acbbadf7637: 0 findings
+- 2026-12-02T07:55:13Z close-review-3217be24d36b: .git/overload/kept/feature/outbox/transactional-outbox/close-review-3217be24d36b.md
+- 2026-12-02T07:55:13Z final review round 1 on 3217be24d36b571d3183ade4902604897226a46b: 0 blocking
+- 2026-12-02T07:56:04Z lesson-critic: lesson 1 (no bracketing a clock the test does not control) keep
+- 2026-12-02T08:12:56Z human at the checkpoint: 'correggilo qui, tieni la lezione e tutti i candidati' (fix the flaky handledAt test on this branch, a new chunk; keep lesson 1 and backlog candidates 1-4; candidate 5 moot)
+- 2026-12-02T08:13:03Z spec correction: chunk 9 added, the handledAt test checked within a margin (Test cases, Decision 21)
+- 2026-12-02T08:13:45Z map: .git/overload/kept/feature/outbox/transactional-outbox/map.md
+- 2026-12-02T08:15:04Z correction-review-998dcfca9de8: .git/overload/kept/feature/outbox/transactional-outbox/correction-review-998dcfca9de8.md
+- 2026-12-02T08:15:04Z correction review round 1 on 998dcfca9de80837c4d6661c02ceddc7c4169bd3: 0 blocking (1 minor, accepted: fake Date listed as rejected; the logger test named as a backlog item)
+- 2026-12-02T08:50:42Z human: 'si' (go on chunk 9)
+- 2026-12-02T08:54:46Z chunk-9-review-b7406037f090: .git/overload/kept/feature/outbox/transactional-outbox/chunk-9-review-b7406037f090.md
+- 2026-12-02T08:54:46Z step review chunk 9 round 1 on b7406037f090205617a97129288061e9b1b2c2f8: 0 findings

@@ -35,12 +35,9 @@ describe("MongoHandledEventStore.markHandled", () => {
   }
 
   it("resolves true when it records the mark, then false for the same pair, with one document", async () => {
-    const before = new Date();
-
     expect(await markHandled("event-1", "send-receipt")).toBe(true);
     expect(await markHandled("event-1", "send-receipt")).toBe(false);
 
-    const after = new Date();
     const documents = await marks.find().toArray();
     expect(documents).toEqual([
       {
@@ -50,9 +47,12 @@ describe("MongoHandledEventStore.markHandled", () => {
     ]);
     const handledAt: unknown = documents[0]?.handledAt;
     expect(handledAt).toBeInstanceOf(Date);
-    const time = (handledAt as Date).getTime();
-    expect(time).toBeGreaterThanOrEqual(before.getTime());
-    expect(time).toBeLessThanOrEqual(after.getTime());
+    // `handledAt` is the store's clock, which can step back by seconds when
+    // the host resyncs it: a bracket between two reads of this test's clock
+    // flakes, a margin of 60 s either way still catches a fixed date or a
+    // value in seconds.
+    const skew = Math.abs((handledAt as Date).getTime() - Date.now());
+    expect(skew).toBeLessThanOrEqual(60_000);
   });
 
   it("records each handler of one event, and each event of one handler, apart", async () => {
