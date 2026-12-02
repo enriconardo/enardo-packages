@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/email/in-memory-test-sender
 inputs: none
 depends_on: packages/email/src/index.ts, packages/email/src/email-sender.ts, packages/email/src/email.types.ts, packages/email/src/errors/index.ts, packages/email/src/errors/email-send-failed.error.ts, packages/email/src/errors/email-recipients-refused.error.ts, packages/email/src/errors/invalid-email-message.error.ts, packages/email/__tests__/errors.test.ts, packages/email/package.json, packages/email/README.md, packages/email/tsconfig.json, packages/email/vitest.config.ts, packages/email-nodemailer/CLAUDE.md, packages/email-nodemailer/src/nodemailer-email-sender.ts, packages/typescript-config/library.json, CLAUDE.md
