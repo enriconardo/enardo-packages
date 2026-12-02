@@ -3,7 +3,7 @@
 branch: feature/outbox/transactional-outbox
 tier: L
 command: build
-phase: l/chunk-8/implement
+phase: close/check
 base: 5077e0c
 started: 2026-12-01T15:59:45Z
 verify_red_streak: 0
@@ -25,6 +25,8 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 ## Lesson candidates
 
 ## Backlog candidates
+
+- no script checks the format of the packages' markdown (`format:check` covers only `src` and `__tests__`); packages/uow-repository-mongo/README.md already fails `prettier --check` on main (found in chunk 8).
 
 ## Log
 
@@ -60,3 +62,9 @@ Build the approved spec .workflow/specs/2026-12-01-transactional-outbox.md: its 
 - 2026-12-02T07:03:52Z step review chunk 6 round 2 on a4848acbf2f263c76ffabe14c8558c834c429ee1: 0 findings
 - 2026-12-02T07:39:32Z chunk-7-review-76af4bd6a70a: .git/overload/kept/feature/outbox/transactional-outbox/chunk-7-review-76af4bd6a70a.md
 - 2026-12-02T07:39:32Z step review chunk 7 round 1 on 76af4bd6a70a90363673147acfe95e757d8d37fa: 0 findings
+- 2026-12-02T07:45:18Z chunk-8-review-142d34c6cc91: .git/overload/kept/feature/outbox/transactional-outbox/chunk-8-review-142d34c6cc91.md
+- 2026-12-02T07:45:18Z step review chunk 8 round 1 on 142d34c6cc9115fac5abe937788be198938dd7a0: 4 findings (docs), all accepted
+- 2026-12-02T07:48:16Z chunk-8-review-5c8a1cbdbcdd: .git/overload/kept/feature/outbox/transactional-outbox/chunk-8-review-5c8a1cbdbcdd.md
+- 2026-12-02T07:48:16Z step review chunk 8 round 2 on 5c8a1cbdbcdd647158b1951144f4f5597e1797d1: 3 findings (docs), all accepted
+- 2026-12-02T07:50:53Z chunk-8-review-b48b7beb499c: .git/overload/kept/feature/outbox/transactional-outbox/chunk-8-review-b48b7beb499c.md
+- 2026-12-02T07:50:53Z step review chunk 8 round 3 on b48b7beb499cefb9429c09e33e730acbbadf7637: 0 findings
