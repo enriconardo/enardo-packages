@@ -94,10 +94,11 @@ A handler's implementation may omit the `context` parameter. Code that calls
 
 ### Where the bus runs
 
-The bus carries no transaction. It is meant to run after the commit, from the
-app's relay: a unit of work's hook hands the events over inside the transaction
+The bus carries no transaction. It is meant to run after the commit, from a
+relay: a unit of work's hook hands the events over inside the transaction
 (to write an outbox, for instance), and the relay publishes them once it is
-committed. Delivery is then at least once, so:
+committed, retrying an event whose handlers failed. Delivery is then at least
+once, so:
 
 - a handler is idempotent, and deduplicates by `eventId`;
 - a handler that needs a transaction opens its own.

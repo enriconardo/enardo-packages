@@ -318,7 +318,7 @@ const unitOfWork = new TransactionalUnitOfWork<MongoTransaction, ProductEvent>(t
 unitOfWork.register(products);
 ```
 
-A relay that reads the outbox and publishes is the app's.
+A relay publishes the events after the commit, at least once, so the handlers it feeds are idempotent. It reads the outbox collection, publishes each event to the bus and marks it delivered, and retries one whose handlers failed. A storage package for the outbox and the relay itself are separate packages: this one writes only the aggregate and, through your `onEvents`, the outbox's insert.
 
 ### Limits
 

@@ -45,6 +45,14 @@ In the order approved.
   - With TS 7, typescript-eslint 8.72.2 refuses to load ("does not support TS 7.0") and the JS compiler API is gone; tsdown ≥ 0.23 accepts ^7.
   - The one working layout today aliases `typescript` to `@typescript/typescript6` beside TS 7 for `tsc`, which every project using `@enardo/eslint-config` would have to copy: rejected.
   - From the probes of `chore/repo/upgrade-typescript-6` (2026-11-13); its spec holds them.
+- **No script checks the packages' markdown format.** Every package's `format:check` covers only `src` and `__tests__`, so a README or a `CLAUDE.md` that Prettier would change stays green: `packages/uow-repository-mongo/README.md` already fails `prettier --check` on main.
+  - From chunk 8 and the final review of `feature/outbox/transactional-outbox` (2026-12-02).
+- **The logger's tests bracket winston's timestamp between two clock reads.** `packages/logger/__tests__/winston/console-logger.test.ts:68-80` (`expectBetween`, with `Date.now()` before and after) can fail when the dev container's clock steps back, as the outbox's `handledAt` test did; the root `CLAUDE.md`, *Testing*, now refuses the pattern.
+  - From the lesson critic of `feature/outbox/transactional-outbox` (2026-12-02).
+- **`@enardo/outbox`'s README illustrates `IdempotentEventHandler` with an email.** Its example handler sends a welcome mail, the one effect outside the transaction the wrapper does not cover; a database write in the handler's transaction would show what the wrapper guarantees.
+  - From the final review of `feature/outbox/transactional-outbox` (2026-12-02).
+- **`OutboxRelay.stop()`'s JSDoc leaves out a second call while stopping.** The spec has it resolve with the pending `stop()`, and the code does; the JSDoc does not say so.
+  - From the final review of `feature/outbox/transactional-outbox` (2026-12-02).
 
 ## Dropped
 
