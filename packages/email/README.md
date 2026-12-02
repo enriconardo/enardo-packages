@@ -13,6 +13,8 @@ The contract for sending email: the types of a message and of its sender, and th
 | `InvalidEmailMessageError`, `EmailRecipientsRefusedError`, `EmailSendFailedError` | What `send` rejects with, but for the native errors of a misuse: see [Errors](#errors) |
 | `InvalidEmailMessageDetails`, `EmailRecipientsRefusedDetails`, `RefusedEmailRecipient`, `EmailSendFailedDetails` | The types of their `details` |
 | `EmailErrorCause` | The type of their `cause` |
+| `RecordingEmailSender` (subpath `@enardo/email/testing`) | A sender for tests that records messages instead of sending them: see [Testing](#testing) |
+| `SentEmail`, `SendFailure`, `RecordingEmailSenderOptions` (types of `@enardo/email/testing`) | A recorded send, what a configured failure is, and the constructor's options |
 
 A caller depends on `EmailSender` only, and gets an implementation from its composition root:
 
@@ -112,6 +114,38 @@ An implementation declares this package as a peer dependency, so it throws the c
 - Do with each option what its comment says, or reject the call; never ignore one silently. TypeScript cannot check it: a `send` that declares no `options` parameter still implements `EmailSender`.
   - `tags`: metadata for the provider, which never reaches the recipient. An implementation whose provider keeps no such data drops them, and says so in its documentation.
 
+## Testing
+
+`@enardo/email/testing` exports `RecordingEmailSender`, an `EmailSender` for the tests of code that sends email. It records each message instead of sending it. The main entry does not export it, and the subpath depends on nothing beyond this package's own dependencies.
+
+```ts
+import { EmailSendFailedError } from "@enardo/email";
+import { RecordingEmailSender } from "@enardo/email/testing";
+
+const sender = new RecordingEmailSender({ defaultFrom: { address: "noreply@example.com" } });
+
+// A retry test: the first two sends fail, the third is accepted.
+sender.failNext(new EmailSendFailedError({ retryable: true }), 2);
+await sendWithRetry(sender, message);
+
+sender.attempts; // 3
+sender.last()?.message; // the message, as given
+sender.sentTo("User@Example.com"); // the sends whose `to` holds the address
+```
+
+`sendWithRetry` stands for the code under test, and the error's constructor arguments are those of the class.
+
+| Member | Meaning |
+| --- | --- |
+| `sent()`, `last()`, `sentTo(address)` | The recorded sends, oldest first: each a frozen `{ message, tags }`. `sentTo` compares `to` only, case-insensitively |
+| `attempts`, `clear()` | The calls to `send`, whatever their outcome; `clear()` empties the record and sets `attempts` to 0, and keeps the failure configuration |
+| `failWith(error)`, `failNext(error, times?)`, `succeed()` | Every later send rejects with `error`; the next `times` sends do (they queue, and go first); `succeed()` removes both |
+
+- **Validation comes first, as the contract says.** An empty `to`, a refused address, a `subject`, `text` or `html` that is not a string, and a message without `from` on a sender without `defaultFrom` are rejected with the errors of [Errors](#errors) and the native ones. Such a call records nothing and uses up no `failNext`. Each value is read once. The double checks no more of an address than that it is a string that is not empty once trimmed (not blank): the caller validates it.
+- **A failed send is not recorded.** That holds for an `EmailRecipientsRefusedError` too, although a relay would take the message for the other recipients. An error that names a recipient `to` does not hold makes `send` reject with a `RangeError`: the test is misconfigured.
+- **The record is a frozen copy.** It keeps `from` as given, without `defaultFrom` filled in.
+- **A configured failure is an `EmailSendFailedError` or an `EmailRecipientsRefusedError`, never an `InvalidEmailMessageError`.** The port raises that one from the message itself, before sending, and the double raises it from its own validation. A test reaches it with an empty `to` or a blank address.
+
 ## Contributing
 
 Run these inside `packages/email`:
@@ -120,4 +154,4 @@ Run these inside `packages/email`:
 pnpm format && pnpm lint && pnpm typecheck && pnpm test
 ```
 
-The tests check the types and the errors: `pnpm typecheck` catches a broken type, `pnpm test` a broken error. They run on Node only: sending email takes credentials that a browser must not hold.
+The tests check the types and the errors: `pnpm typecheck` catches a broken type, `pnpm test` a broken error. They run on Node only: sending email takes credentials that a browser must not hold. The double is tested with the package.
