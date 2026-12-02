@@ -24,13 +24,6 @@ export interface RecordingEmailSenderOptions {
   defaultFrom?: EmailRecipient;
 }
 
-function notImplemented(...args: unknown[]): never {
-  void args;
-  throw Object.assign(new Error("not implemented"), {
-    name: "NotImplemented",
-  });
-}
-
 function copyRecipient(recipient: EmailRecipient): EmailRecipient {
   return Object.freeze({
     address: recipient.address,
@@ -64,12 +57,34 @@ export class RecordingEmailSender implements EmailSender {
 
   private count = 0;
 
+  private permanent: SendFailure | undefined;
+
+  private queue: { error: SendFailure; left: number }[] = [];
+
   constructor(options?: RecordingEmailSenderOptions) {
     void options;
   }
 
   send(message: EmailMessage, options?: SendEmailOptions): Promise<void> {
     this.count += 1;
+    const failure = this.nextFailure();
+    if (failure !== undefined) {
+      const { to } = message;
+      const size = Array.isArray(to) ? to.length : 1;
+      if (
+        failure.code === "EMAIL_RECIPIENTS_REFUSED" &&
+        failure.details.refused.some(
+          ({ index }) => !Number.isInteger(index) || index < 0 || index >= size,
+        )
+      ) {
+        return Promise.reject(
+          new RangeError(
+            "The configured EmailRecipientsRefusedError names a recipient that `to` does not hold",
+          ),
+        );
+      }
+      return Promise.reject(failure);
+    }
     const tags = options?.tags;
     this.records = [
       ...this.records,
@@ -79,6 +94,14 @@ export class RecordingEmailSender implements EmailSender {
       }),
     ];
     return Promise.resolve();
+  }
+
+  private nextFailure(): SendFailure | undefined {
+    const head = this.queue[0];
+    if (head === undefined) return this.permanent;
+    head.left -= 1;
+    if (head.left === 0) this.queue.shift();
+    return head.error;
   }
 
   /** Every recorded send, oldest first: a new frozen array on each call. */
@@ -118,16 +141,20 @@ export class RecordingEmailSender implements EmailSender {
 
   /** Every later `send` rejects with `error`, until `succeed()`. */
   failWith(error: SendFailure): void {
-    notImplemented(error);
+    this.permanent = error;
   }
 
   /** The next `times` sends (default 1) reject with `error`, then the sender goes back to what it did before. */
-  failNext(error: SendFailure, times?: number): void {
-    notImplemented(error, times);
+  failNext(error: SendFailure, times = 1): void {
+    if (!Number.isInteger(times) || times < 1) {
+      throw new RangeError("`times` must be a positive integer");
+    }
+    this.queue.push({ error, left: times });
   }
 
   /** Removes `failWith` and every queued `failNext`: sends succeed again. */
   succeed(): void {
-    notImplemented();
+    this.permanent = undefined;
+    this.queue = [];
   }
 }

@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
-import type { EmailMessage, EmailRecipient } from "~/index";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+  EmailRecipientsRefusedError,
+  EmailSendFailedError,
+  InvalidEmailMessageError,
+} from "~/index";
+import type { EmailMessage, EmailRecipient, EmailSender } from "~/index";
 import { RecordingEmailSender } from "~/testing";
-import type { SentEmail } from "~/testing";
+import type { SendFailure, SentEmail } from "~/testing";
 
 // Each case carries its number in `2026-12-02-email-test-sender.md`.
 
@@ -22,6 +27,14 @@ function listOf(to: EmailMessage["to"]): readonly EmailRecipient[] {
   }
   return to as readonly EmailRecipient[];
 }
+
+/** Hands `construct` to the compiler without running it. */
+const compileOnly = (construct: () => unknown): void => {
+  expectTypeOf(construct).toBeFunction();
+};
+
+/** A valid message to one recipient, new on each call. */
+const valid = (): EmailMessage => messageTo({ address: "anna@example.test" });
 
 /** The only record of `sender`, failing the test when there is not one. */
 function onlyRecordOf(sender: RecordingEmailSender): SentEmail {
@@ -339,6 +352,269 @@ describe("RecordingEmailSender", () => {
       });
       expect(sender.last()).toBe(record);
       expect(sender.attempts).toBe(1);
+    });
+  });
+
+  describe("configured failures", () => {
+    it("9: clear() keeps a failWith: the next send rejects with it", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failWith(failure);
+
+      sender.clear();
+
+      await expect(sender.send(valid())).rejects.toBe(failure);
+      expect(sender.sent()).toStrictEqual([]);
+    });
+
+    it("9: clear() keeps a queued failNext", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failNext(failure);
+
+      sender.clear();
+
+      await expect(sender.send(valid())).rejects.toBe(failure);
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      expect(sender.sent()).toHaveLength(1);
+    });
+
+    it("10: failWith(e) rejects two sends with the same e, records nothing, and counts 2 attempts", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: false });
+      sender.failWith(failure);
+
+      await expect(sender.send(valid())).rejects.toBe(failure);
+      await expect(sender.send(valid())).rejects.toBe(failure);
+
+      expect(sender.sent()).toStrictEqual([]);
+      expect(sender.last()).toBeUndefined();
+      expect(sender.attempts).toBe(2);
+    });
+
+    it("10: a later failWith replaces an earlier one", async () => {
+      const sender = new RecordingEmailSender();
+      const first = new EmailSendFailedError({ retryable: true });
+      const second = new EmailSendFailedError({ retryable: false });
+      sender.failWith(first);
+      sender.failWith(second);
+
+      await expect(sender.send(valid())).rejects.toBe(second);
+    });
+
+    it("11: succeed() after failWith: the next send resolves and is recorded", async () => {
+      const sender = new RecordingEmailSender();
+      sender.failWith(new EmailSendFailedError({ retryable: true }));
+      sender.succeed();
+
+      await expect(
+        sender.send(messageTo({ address: "bruno@example.test" })),
+      ).resolves.toBeUndefined();
+
+      expect(onlyRecordOf(sender).message.to).toStrictEqual({
+        address: "bruno@example.test",
+      });
+    });
+
+    it("12: failNext(e, 2) rejects the first two sends with e, then records the third; attempts is 3", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failNext(failure, 2);
+
+      await expect(sender.send(valid())).rejects.toBe(failure);
+      await expect(sender.send(valid())).rejects.toBe(failure);
+      expect(sender.sent()).toStrictEqual([]);
+      await expect(
+        sender.send(messageTo({ address: "carla@example.test" })),
+      ).resolves.toBeUndefined();
+
+      expect(onlyRecordOf(sender).message.to).toStrictEqual({
+        address: "carla@example.test",
+      });
+      expect(sender.attempts).toBe(3);
+    });
+
+    it("12: failNext(e) with no times rejects one send only", async () => {
+      const sender = new RecordingEmailSender();
+      const failure = new EmailSendFailedError({ retryable: true });
+      sender.failNext(failure);
+
+      await expect(sender.send(valid())).rejects.toBe(failure);
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      expect(sender.sent()).toHaveLength(1);
+    });
+
+    it("13: failNext(e1) then failNext(e2): the sends reject with e1, then e2, then the third resolves", async () => {
+      const sender = new RecordingEmailSender();
+      const first = new EmailSendFailedError({ retryable: true });
+      const second = new EmailRecipientsRefusedError([
+        { index: 0, retryable: true },
+      ]);
+      sender.failNext(first);
+      sender.failNext(second);
+
+      await expect(sender.send(valid())).rejects.toBe(first);
+      await expect(sender.send(valid())).rejects.toBe(second);
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      expect(sender.sent()).toHaveLength(1);
+    });
+
+    it("14: failNext(e1) with failWith(e2) set rejects the first send with e1, the next ones with e2", async () => {
+      const sender = new RecordingEmailSender();
+      const next = new EmailSendFailedError({ retryable: true });
+      const always = new EmailSendFailedError({ retryable: false });
+      sender.failWith(always);
+      sender.failNext(next);
+
+      await expect(sender.send(valid())).rejects.toBe(next);
+      await expect(sender.send(valid())).rejects.toBe(always);
+      await expect(sender.send(valid())).rejects.toBe(always);
+      expect(sender.sent()).toStrictEqual([]);
+    });
+
+    it("14: a failNext queued before failWith still goes first", async () => {
+      const sender = new RecordingEmailSender();
+      const next = new EmailSendFailedError({ retryable: true });
+      const always = new EmailSendFailedError({ retryable: false });
+      sender.failNext(next);
+      sender.failWith(always);
+
+      await expect(sender.send(valid())).rejects.toBe(next);
+      await expect(sender.send(valid())).rejects.toBe(always);
+    });
+
+    it("15: succeed() drops the queued failNexts", async () => {
+      const sender = new RecordingEmailSender();
+      sender.failNext(new EmailSendFailedError({ retryable: true }));
+      sender.failNext(new EmailSendFailedError({ retryable: false }), 2);
+
+      sender.succeed();
+
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      expect(sender.sent()).toHaveLength(3);
+    });
+
+    it.each([0, -1, 1.5])(
+      "16: failNext(e, %s) throws a RangeError and queues nothing",
+      async (times) => {
+        const sender = new RecordingEmailSender();
+        const failure = new EmailSendFailedError({ retryable: true });
+
+        expect(() => {
+          sender.failNext(failure, times);
+        }).toThrow(RangeError);
+
+        await expect(sender.send(valid())).resolves.toBeUndefined();
+        expect(sender.sent()).toHaveLength(1);
+      },
+    );
+
+    it("17: failWith a refusal of to[1] rejects a two-recipient send with that error", async () => {
+      const sender = new RecordingEmailSender();
+      const refusal = new EmailRecipientsRefusedError([
+        { index: 1, retryable: true },
+      ]);
+      sender.failWith(refusal);
+
+      const rejection = sender.send(
+        messageTo([
+          { address: "anna@example.test" },
+          { address: "bruno@example.test" },
+        ]),
+      );
+
+      await expect(rejection).rejects.toBe(refusal);
+      await expect(rejection).rejects.toMatchObject({
+        code: "EMAIL_RECIPIENTS_REFUSED",
+        details: { refused: [{ index: 1, retryable: true }] },
+      });
+      expect(sender.sent()).toStrictEqual([]);
+    });
+
+    it("17: failWith a refusal of to[1] rejects a single-recipient send with a RangeError", async () => {
+      const sender = new RecordingEmailSender();
+      sender.failWith(
+        new EmailRecipientsRefusedError([{ index: 1, retryable: true }]),
+      );
+
+      await expect(sender.send(valid())).rejects.toThrow(RangeError);
+      expect(sender.sent()).toStrictEqual([]);
+      expect(sender.attempts).toBe(1);
+    });
+
+    it("18: failNext with a refusal of to[1] on a single recipient rejects with a RangeError, and is used up", async () => {
+      const sender = new RecordingEmailSender();
+      sender.failNext(
+        new EmailRecipientsRefusedError([{ index: 1, retryable: false }]),
+      );
+
+      await expect(sender.send(valid())).rejects.toThrow(RangeError);
+      expect(sender.sent()).toStrictEqual([]);
+
+      await expect(sender.send(valid())).resolves.toBeUndefined();
+      expect(sender.sent()).toHaveLength(1);
+    });
+
+    it("17: a refusal naming to[0] and to[2] rejects a two-recipient send with a RangeError: one index out of to is enough", async () => {
+      const sender = new RecordingEmailSender();
+      sender.failWith(
+        new EmailRecipientsRefusedError([
+          { index: 0, retryable: true },
+          { index: 2, retryable: true },
+        ]),
+      );
+
+      await expect(
+        sender.send(
+          messageTo([
+            { address: "anna@example.test" },
+            { address: "bruno@example.test" },
+          ]),
+        ),
+      ).rejects.toThrow(RangeError);
+      expect(sender.sent()).toStrictEqual([]);
+    });
+
+    it.each([-1, 0.5, Number.NaN])(
+      "17: a refusal of index %s, which to does not hold, rejects a single-recipient send with a RangeError",
+      async (index) => {
+        const sender = new RecordingEmailSender();
+        sender.failWith(
+          new EmailRecipientsRefusedError([{ index, retryable: true }]),
+        );
+
+        await expect(sender.send(valid())).rejects.toThrow(RangeError);
+        expect(sender.sent()).toStrictEqual([]);
+      },
+    );
+  });
+
+  describe("types", () => {
+    // Enforced by `tsc --noEmit` (`pnpm typecheck`): `vitest run` erases the
+    // types.
+    it("27: is assignable to EmailSender", () => {
+      expectTypeOf<RecordingEmailSender>().toExtend<EmailSender>();
+      const port: EmailSender = new RecordingEmailSender();
+      expect(port).toBeInstanceOf(RecordingEmailSender);
+    });
+
+    it("27: SendFailure is the two failures of a send, and failWith refuses an InvalidEmailMessageError", () => {
+      expectTypeOf<SendFailure>().toEqualTypeOf<
+        EmailSendFailedError | EmailRecipientsRefusedError
+      >();
+      const sender = new RecordingEmailSender();
+      compileOnly(() => {
+        sender.failWith(
+          // @ts-expect-error the double raises it from its own validation
+          new InvalidEmailMessageError({ field: "to", reason: "empty" }),
+        );
+        sender.failNext(
+          // @ts-expect-error the double raises it from its own validation
+          new InvalidEmailMessageError({ field: "to", reason: "empty" }),
+        );
+      });
     });
   });
 });
